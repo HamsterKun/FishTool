@@ -27,6 +27,17 @@ def test_web_subcommand_dispatches_options(monkeypatch):
     assert calls == [("127.0.0.1", 9000, True)]
 
 
+def test_web_can_request_ephemeral_port(monkeypatch):
+    calls = []
+    monkeypatch.setattr(entry, "init_project", lambda: True)
+    monkeypatch.setattr(
+        entry, "run_web", lambda host, port, reload: calls.append(port) or 0
+    )
+
+    assert entry.main(["web", "--port", "0"]) == 0
+    assert calls == [0]
+
+
 def test_web_init_only_does_not_start_server(monkeypatch):
     """app.py web --init-only 只初始化，不进入 uvicorn。"""
     monkeypatch.setattr(entry, "init_project", lambda: True)

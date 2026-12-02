@@ -6,9 +6,11 @@ import io
 import json
 import threading
 import webbrowser
+from urllib.parse import urlencode
 
 import wx
 
+from bilibili.link import coerce_bvid
 from desktop.native_backend import NativeBackend
 from core.logger import get_logger
 
@@ -23,6 +25,7 @@ class NativeWindow(wx.Frame):
         self.closing = False
         self.qr_key = None
         self.qr_pending = False
+        self.comment_monitor_bvid = None
         self.tasks = {}
         panel = wx.Panel(self)
         layout = wx.BoxSizer(wx.VERTICAL)
@@ -123,9 +126,8 @@ class NativeWindow(wx.Frame):
         p = self.page("评论监控", "输入视频 BV 号或链接，执行评论监控；常驻策略可在完整版设置。")
         target = self.field(p, "视频 BV 号或链接")
         out = self.output(p)
-        self.button(p, "开始评论监控", lambda b, out=out: self.submit(b, out, "POST", "/api/comment/monitor",
-            {"bvid": target.GetValue()}))
-        self.button(p, "查看监控进度", lambda b, out=out: self.submit(b, out, "GET", "/api/comment/monitor/progress"))
+        self.button(p, "开始评论监控", lambda b, out=out: self.start_comment_monitor(b, out, target.GetValue()))
+        self.button(p, "查看监控进度", lambda b, out=out: self.show_comment_progress(b, out))
         self.button(p, "查看预警", lambda b, out=out: self.submit(b, out, "GET", "/api/comment/alerts"))
 
         p = self.page("UP 主分析", "输入 UP 主 UID 或主页链接，提交分析后可查看任务结果。")
@@ -167,6 +169,19 @@ class NativeWindow(wx.Frame):
         p = self.page("日志", "读取现有服务日志；日志、配置和数据库保存在程序所在目录。")
         out = self.output(p)
         self.button(p, "刷新日志", lambda b, out=out: self.submit(b, out, "GET", "/api/logs/?limit=100"))
+
+    def start_comment_monitor(self, button, output, target):
+        bvid = coerce_bvid(target.strip())
+        if not bvid:
+            raise ValueError("请输入视频 BV 号或链接")
+        self.comment_monitor_bvid = bvid
+        self.submit(button, output, "POST", "/api/comment/monitor", {"bvid": bvid})
+
+    def show_comment_progress(self, button, output):
+        if self.comment_monitor_bvid is None:
+            raise ValueError("请先开始评论监控")
+        query = urlencode({"bvid": self.comment_monitor_bvid})
+        self.submit(button, output, "GET", f"/api/comment/monitor/progress?{query}")
 
     def remember_task(self, name, result):
         task_id = result.get("task_id") or (result.get("data") or {}).get("task_id")

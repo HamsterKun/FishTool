@@ -1,7 +1,9 @@
 """Windows entry isolation and real loopback server ownership."""
+import runpy
 import socket
 import subprocess
 import sys
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -17,9 +19,8 @@ def free_port():
 
 def test_native_entry_passes_port(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
-    import types
     calls = []
-    module = types.ModuleType("desktop.native_window")
+    module = ModuleType("desktop.native_window")
     module.run_native = lambda port: calls.append(port) or 0
     monkeypatch.setitem(sys.modules, "desktop.native_window", module)
     assert app.main(["native", "--port", "9001"]) == 0
@@ -30,6 +31,35 @@ def test_native_entry_windows_only(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
     with pytest.raises(SystemExit):
         app.build_parser().parse_args(["native"])
+
+
+def test_native_entry_rejects_port_zero(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    with pytest.raises(SystemExit) as exc:
+        app.main(["native", "--port", "0"])
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("target", [
+    "BV1xx411c7mD",
+    "https://www.bilibili.com/video/BV1xx411c7mD/?spm_id_from=333.337",
+])
+def test_comment_progress_queries_the_monitored_bvid(monkeypatch, target):
+    # Exercise the request handlers on CI without loading a GUI toolkit.
+    wx = ModuleType("wx")
+    wx.Frame = object
+    monkeypatch.setitem(sys.modules, "wx", wx)
+    native_window = runpy.run_module("desktop.native_window")["NativeWindow"]
+    calls = []
+    window = SimpleNamespace(comment_monitor_bvid=None, submit=lambda *args: calls.append(args))
+
+    native_window.start_comment_monitor(window, "start", "output", target)
+    native_window.show_comment_progress(window, "progress", "output")
+
+    assert calls == [
+        ("start", "output", "POST", "/api/comment/monitor", {"bvid": "BV1xx411c7mD"}),
+        ("progress", "output", "GET", "/api/comment/monitor/progress?bvid=BV1xx411c7mD"),
+    ]
 
 
 def test_import_backend_does_not_load_qt():

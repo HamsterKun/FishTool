@@ -287,8 +287,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if getattr(sys, "frozen", False):
         os.chdir(_runtime_root())
-    if hasattr(args, "port") and not 1 <= args.port <= 65535:
-        parser.error("端口必须在 1 到 65535 之间")
+    minimum_port = 0 if args.command == "web" else 1
+    if hasattr(args, "port") and not minimum_port <= args.port <= 65535:
+        parser.error(f"端口必须在 {minimum_port} 到 65535 之间")
 
     # 冻结环境先补齐 exe 旁边的随包配置，后面所有子命令读到的都是同一份。
     seed_bundled_config()
